@@ -1,0 +1,232 @@
+#include <iostream>
+#include <vector>
+#include <queue>
+#include <string>
+#include <algorithm>
+
+using namespace std;
+
+struct TreeNode {
+    string name;
+    bool isFolder;
+    vector<TreeNode*> children;
+
+    TreeNode(string n, bool folder) : name(n), isFolder(folder) {}
+};
+
+struct BSTNode {
+    string fileName;
+    int size;
+    BSTNode *left, *right;
+
+    BSTNode(string name, int s) : fileName(name), size(s), left(nullptr), right(nullptr) {}
+};
+
+struct Task {
+    string name;
+    int priority;
+};
+
+class MaxHeap {
+    vector<Task> heap;
+
+    void heapifyUp(int index) {
+        while (index > 0 && heap[(index - 1) / 2].priority < heap[index].priority) {
+            swap(heap[(index - 1) / 2], heap[index]);
+            index = (index - 1) / 2;
+        }
+    }
+
+    void heapifyDown(int index) {
+        int largest = index;
+        int left = 2 * index + 1;
+        int right = 2 * index + 2;
+
+        if (left < heap.size() && heap[left].priority > heap[largest].priority)
+            largest = left;
+        if (right < heap.size() && heap[right].priority > heap[largest].priority)
+            largest = right;
+
+        if (largest != index) {
+            swap(heap[index], heap[largest]);
+            heapifyDown(largest);
+        }
+    }
+
+public:
+    void insertTask(string name, int priority) {
+        heap.push_back({name, priority});
+        heapifyUp(heap.size() - 1);
+    }
+
+    void executeTopTask() {
+        if (heap.empty()) {
+            cout << "No tasks in queue.\n";
+            return;
+        }
+        cout << "Executing: " << heap[0].name << " (Priority: " << heap[0].priority << ")\n";
+        heap[0] = heap.back();
+        heap.pop_back();
+        if (!heap.empty()) heapifyDown(0);
+    }
+};
+
+class FileSystem {
+    TreeNode* rootDir;
+    BSTNode* bstRoot;
+    MaxHeap taskQueue;
+
+    TreeNode* findFolder(TreeNode* current, string folderName) {
+        if (!current) return nullptr;
+        if (current->name == folderName && current->isFolder) return current;
+        for (TreeNode* child : current->children) {
+            TreeNode* found = findFolder(child, folderName);
+            if (found) return found;
+        }
+        return nullptr;
+    }
+
+    bool deleteTreeNode(TreeNode* current, string targetName) {
+        for (auto it = current->children.begin(); it != current->children.end(); ++it) {
+            if ((*it)->name == targetName) {
+                delete *it;
+                current->children.erase(it);
+                return true;
+            }
+            if ((*it)->isFolder && deleteTreeNode(*it, targetName)) return true;
+        }
+        return false;
+    }
+
+    BSTNode* insertBST(BSTNode* node, string name, int size) {
+        if (!node) return new BSTNode(name, size);
+        if (name < node->fileName)
+            node->left = insertBST(node->left, name, size);
+        else if (name > node->fileName)
+            node->right = insertBST(node->right, name, size);
+        return node;
+    }
+
+    BSTNode* searchBST(BSTNode* node, string name) {
+        if (!node || node->fileName == name) return node;
+        if (name < node->fileName) return searchBST(node->left, name);
+        return searchBST(node->right, name);
+    }
+
+    BSTNode* minValueNode(BSTNode* node) {
+        BSTNode* current = node;
+        while (current && current->left) current = current->left;
+        return current;
+    }
+
+    BSTNode* deleteBST(BSTNode* node, string name) {
+        if (!node) return node;
+        if (name < node->fileName)
+            node->left = deleteBST(node->left, name);
+        else if (name > node->fileName)
+            node->right = deleteBST(node->right, name);
+        else {
+            if (!node->left) {
+                BSTNode* temp = node->right;
+                delete node;
+                return temp;
+            } else if (!node->right) {
+                BSTNode* temp = node->left;
+                delete node;
+                return temp;
+            }
+            BSTNode* temp = minValueNode(node->right);
+            node->fileName = temp->fileName;
+            node->size = temp->size;
+            node->right = deleteBST(node->right, temp->fileName);
+        }
+        return node;
+    }
+
+    void preorder(TreeNode* node) {
+        if (!node) return;
+        cout << node->name << (node->isFolder ? "[D] " : "[F] ");
+        for (TreeNode* child : node->children) preorder(child);
+    }
+
+    void postorder(TreeNode* node) {
+        if (!node) return;
+        for (TreeNode* child : node->children) postorder(child);
+        cout << node->name << (node->isFolder ? "[D] " : "[F] ");
+    }
+
+    void inorder(TreeNode* node) {
+        if (!node) return;
+        int n = node->children.size();
+        for (int i = 0; i < n / 2; i++) inorder(node->children[i]);
+        cout << node->name << (node->isFolder ? "[D] " : "[F] ");
+        for (int i = n / 2; i < n; i++) inorder(node->children[i]);
+    }
+
+    void levelOrder(TreeNode* node) {
+        if (!node) return;
+        queue<TreeNode*> q;
+        q.push(node);
+        while (!q.empty()) {
+            TreeNode* curr = q.front();
+            q.pop();
+            cout << curr->name << (curr->isFolder ? "[D] " : "[F] ");
+            for (TreeNode* child : curr->children) q.push(child);
+        }
+    }
+
+public:
+    FileSystem() {
+        rootDir = new TreeNode("root", true);
+        bstRoot = nullptr;
+    }
+
+    void createItem(string parentFolder, string name, bool isFolder, int size = 0) {
+        TreeNode* parent = findFolder(rootDir, parentFolder);
+        if (!parent) {
+            cout << "Parent folder not found.\n";
+            return;
+        }
+        parent->children.push_back(new TreeNode(name, isFolder));
+        if (!isFolder) {
+            bstRoot = insertBST(bstRoot, name, size);
+        }
+        cout << (isFolder ? "Folder " : "File ") << name << " created.\n";
+    }
+
+    void deleteItem(string name) {
+        if (deleteTreeNode(rootDir, name)) {
+            bstRoot = deleteBST(bstRoot, name);
+            cout << name << " deleted.\n";
+        } else {
+            cout << "Item not found.\n";
+        }
+    }
+
+    void searchFile(string name) {
+        BSTNode* res = searchBST(bstRoot, name);
+        if (res) {
+            cout << "Found File: " << res->fileName << " (Size: " << res->size << " KB)\n";
+            taskQueue.insertTask("Access: " + name, 5);
+        } else {
+            cout << "File not found.\n";
+        }
+    }
+
+    void displayTraversals() {
+        cout << "Preorder: "; preorder(rootDir); cout << "\n";
+        cout << "Inorder: "; inorder(rootDir); cout << "\n";
+        cout << "Postorder: "; postorder(rootDir); cout << "\n";
+        cout << "Level-order: "; levelOrder(rootDir); cout << "\n";
+    }
+
+    void addSystemTask(string taskName, int priority) {
+        taskQueue.insertTask(taskName, priority);
+    }
+
+    void processNextTask() {
+        taskQueue.executeTopTask();
+    }
+};
+
+int main
