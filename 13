@@ -1,0 +1,276 @@
+#include <iostream>
+#include <vector>
+#include <queue>
+#include <stack>
+#include <algorithm>
+#include <climits>
+
+using namespace std;
+
+struct Edge {
+    int src, dest, weight;
+};
+
+struct DSU {
+    vector<int> parent, rank;
+    DSU(int n) {
+        parent.resize(n);
+        rank.resize(n, 0);
+        for (int i = 0; i < n; i++) parent[i] = i;
+    }
+    int find(int x) {
+        if (parent[x] != x)
+            parent[x] = find(parent[x]);
+        return parent[x];
+    }
+    bool unite(int x, int y) {
+        int rootX = find(x);
+        int rootY = find(y);
+        if (rootX == rootY) return false;
+        if (rank[rootX] < rank[rootY])
+            parent[rootX] = rootY;
+        else if (rank[rootX] > rank[rootY])
+            parent[rootY] = rootX;
+        else {
+            parent[rootY] = rootX;
+            rank[rootX]++;
+        }
+        return true;
+    }
+};
+
+class SmartCityGraph {
+    int V;
+    vector<string> locations;
+    vector<vector<pair<int, int>>> adj;
+    vector<Edge> edges;
+
+    void merge(vector<Edge>& arr, int left, int mid, int right) {
+        int n1 = mid - left + 1;
+        int n2 = right - mid;
+        vector<Edge> L(n1), R(n2);
+
+        for (int i = 0; i < n1; i++) L[i] = arr[left + i];
+        for (int j = 0; j < n2; j++) R[j] = arr[mid + 1 + j];
+
+        int i = 0, j = 0, k = left;
+        while (i < n1 && j < n2) {
+            if (L[i].weight <= R[j].weight) {
+                arr[k] = L[i];
+                i++;
+            } else {
+                arr[k] = R[j];
+                j++;
+            }
+            k++;
+        }
+        while (i < n1) {
+            arr[k] = L[i];
+            i++;
+            k++;
+        }
+        while (j < n2) {
+            arr[k] = R[j];
+            j++;
+            k++;
+        }
+    }
+
+    void mergeSort(vector<Edge>& arr, int left, int right) {
+        if (left >= right) return;
+        int mid = left + (right - left) / 2;
+        mergeSort(arr, left, mid);
+        mergeSort(arr, mid + 1, right);
+        merge(arr, left, mid, right);
+    }
+
+public:
+    SmartCityGraph(int vertices, vector<string> names) {
+        V = vertices;
+        locations = names;
+        adj.resize(V);
+    }
+
+    void addRoad(int u, int v, int weight) {
+        adj[u].push_back({v, weight});
+        adj[v].push_back({u, weight});
+        edges.push_back({u, v, weight});
+    }
+
+    void BFS(int start) {
+        vector<bool> visited(V, false);
+        queue<int> q;
+        visited[start] = true;
+        q.push(start);
+
+        cout << "BFS Exploration from " << locations[start] << ": ";
+        while (!q.empty()) {
+            int curr = q.front();
+            q.pop();
+            cout << locations[curr] << " -> ";
+
+            for (auto& neighbor : adj[curr]) {
+                if (!visited[neighbor.first]) {
+                    visited[neighbor.first] = true;
+                    q.push(neighbor.first);
+                }
+            }
+        }
+        cout << "END\n";
+    }
+
+    void DFS(int start) {
+        vector<bool> visited(V, false);
+        stack<int> s;
+        s.push(start);
+
+        cout << "DFS Exploration from " << locations[start] << ": ";
+        while (!s.empty()) {
+            int curr = s.top();
+            s.pop();
+
+            if (!visited[curr]) {
+                visited[curr] = true;
+                cout << locations[curr] << " -> ";
+                for (int i = adj[curr].size() - 1; i >= 0; i--) {
+                    int next = adj[curr][i].first;
+                    if (!visited[next]) {
+                        s.push(next);
+                    }
+                }
+            }
+        }
+        cout << "END\n";
+    }
+
+    void dijkstra(int src, int dest) {
+        vector<int> dist(V, INT_MAX);
+        vector<int> parent(V, -1);
+        priority_queue<pair<int, int>, vector<pair<int, int>>, greater<pair<int, int>>> pq;
+
+        dist[src] = 0;
+        pq.push({0, src});
+
+        while (!pq.empty()) {
+            int d = pq.top().first;
+            int u = pq.top().second;
+            pq.pop();
+
+            if (d > dist[u]) continue;
+
+            for (auto& edge : adj[u]) {
+                int v = edge.first;
+                int weight = edge.second;
+
+                if (dist[u] + weight < dist[v]) {
+                    dist[v] = dist[u] + weight;
+                    parent[v] = u;
+                    pq.push({dist[v], v});
+                }
+            }
+        }
+
+        cout << "Shortest Path (" << locations[src] << " to " << locations[dest] << "): ";
+        if (dist[dest] == INT_MAX) {
+            cout << "No path exists.\n";
+            return;
+        }
+
+        vector<int> path;
+        for (int v = dest; v != -1; v = parent[v]) {
+            path.push_back(v);
+        }
+        reverse(path.begin(), path.end());
+
+        for (size_t i = 0; i < path.size(); i++) {
+            cout << locations[path[i]] << (i < path.size() - 1 ? " -> " : "");
+        }
+        cout << " | Total Distance: " << dist[dest] << " km\n";
+    }
+
+    void kruskalMST() {
+        vector<Edge> sortedEdges = edges;
+        if (!sortedEdges.empty()) {
+            mergeSort(sortedEdges, 0, sortedEdges.size() - 1);
+        }
+
+        DSU dsu(V);
+        int mstWeight = 0;
+        cout << "Minimum-Cost Road Network (Kruskal's MST):\n";
+
+        for (auto& edge : sortedEdges) {
+            if (dsu.unite(edge.src, edge.dest)) {
+                cout << "  " << locations[edge.src] << " -- " << locations[edge.dest]
+                     << " (" << edge.weight << " km)\n";
+                mstWeight += edge.weight;
+            }
+        }
+        cout << "Total Minimum Network Cost: " << mstWeight << " km\n";
+    }
+
+    void greedyNearestNeighborRoute(int start) {
+        vector<bool> visited(V, false);
+        int curr = start;
+        visited[curr] = true;
+        int totalCost = 0;
+
+        cout << "Greedy Nearest-Neighbor Tour from " << locations[start] << ": " << locations[curr];
+
+        for (int count = 1; count < V; count++) {
+            int nextNode = -1;
+            int minWeight = INT_MAX;
+
+            for (auto& edge : adj[curr]) {
+                if (!visited[edge.first] && edge.second < minWeight) {
+                    minWeight = edge.second;
+                    nextNode = edge.first;
+                }
+            }
+
+            if (nextNode == -1) break;
+            visited[nextNode] = true;
+            totalCost += minWeight;
+            curr = nextNode;
+            cout << " -> " << locations[curr];
+        }
+        cout << " | Total Tour Distance: " << totalCost << " km\n";
+    }
+};
+
+int main() {
+    vector<string> cityLocations = {
+        "City Center",
+        "Airport",
+        "Tech Park",
+        "Railway Station",
+        "University",
+        "Hospital"
+    };
+
+    SmartCityGraph city(6, cityLocations);
+
+    city.addRoad(0, 1, 12);
+    city.addRoad(0, 2, 5);
+    city.addRoad(0, 3, 4);
+    city.addRoad(1, 2, 8);
+    city.addRoad(2, 4, 6);
+    city.addRoad(3, 4, 10);
+    city.addRoad(3, 5, 3);
+    city.addRoad(4, 5, 7);
+
+    city.BFS(0);
+    cout << "\n";
+
+    city.DFS(0);
+    cout << "\n";
+
+    city.dijkstra(1, 5);
+    cout << "\n";
+
+    city.kruskalMST();
+    cout << "\n";
+
+    city.greedyNearestNeighborRoute(0);
+
+    return 0;
+}
