@@ -1,0 +1,199 @@
+#include <iostream>
+#include <vector>
+#include <queue>
+#include <climits>
+#include <string>
+#include <algorithm>
+
+using namespace std;
+
+class CourierGraph {
+    int V;
+    vector<string> locations;
+    vector<vector<pair<int, int>>> adj;
+
+public:
+    CourierGraph(int vertices) {
+        V = vertices;
+        locations.resize(V);
+        adj.resize(V);
+    }
+
+    void setLocationName(int id, string name) {
+        if (id >= 0 && id < V) {
+            locations[id] = name;
+        }
+    }
+
+    void addRoute(int u, int v, int weight) {
+        adj[u].push_back({v, weight});
+        adj[v].push_back({u, weight});
+    }
+
+    void displayGraph() {
+        cout << "\n--- Delivery Network Graph ---\n";
+        for (int i = 0; i < V; i++) {
+            cout << locations[i] << " (" << i << ") -> ";
+            for (auto& edge : adj[i]) {
+                cout << "[" << locations[edge.first] << ": " << edge.second << " km] ";
+            }
+            cout << "\n";
+        }
+    }
+
+    void findReachableLocations(int start) {
+        vector<bool> visited(V, false);
+        queue<int> q;
+
+        visited[start] = true;
+        q.push(start);
+
+        cout << "\nReachable locations from " << locations[start] << ": ";
+        while (!q.empty()) {
+            int curr = q.front();
+            q.pop();
+            cout << locations[curr] << " ";
+
+            for (auto& edge : adj[curr]) {
+                if (!visited[edge.first]) {
+                    visited[edge.first] = true;
+                    q.push(edge.first);
+                }
+            }
+        }
+        cout << "\n";
+    }
+
+    void shortestDeliveryRoute(int src, int dest) {
+        vector<int> dist(V, INT_MAX);
+        vector<int> parent(V, -1);
+        priority_queue<pair<int, int>, vector<pair<int, int>>, greater<pair<int, int>>> pq;
+
+        dist[src] = 0;
+        pq.push({0, src});
+
+        while (!pq.empty()) {
+            int d = pq.top().first;
+            int u = pq.top().second;
+            pq.pop();
+
+            if (d > dist[u]) continue;
+
+            for (auto& edge : adj[u]) {
+                int v = edge.first;
+                int weight = edge.second;
+
+                if (dist[u] + weight < dist[v]) {
+                    dist[v] = dist[u] + weight;
+                    parent[v] = u;
+                    pq.push({dist[v], v});
+                }
+            }
+        }
+
+        cout << "\nShortest Route from " << locations[src] << " to " << locations[dest] << ": ";
+        if (dist[dest] == INT_MAX) {
+            cout << "No route exists.\n";
+            return;
+        }
+
+        vector<int> path;
+        for (int v = dest; v != -1; v = parent[v]) {
+            path.push_back(v);
+        }
+        reverse(path.begin(), path.end());
+
+        for (size_t i = 0; i < path.size(); i++) {
+            cout << locations[path[i]] << (i + 1 < path.size() ? " -> " : "");
+        }
+        cout << " (Total Distance: " << dist[dest] << " km)\n";
+    }
+
+    void minimumCostNetwork() {
+        vector<int> key(V, INT_MAX);
+        vector<int> parent(V, -1);
+        vector<bool> inMST(V, false);
+        priority_queue<pair<int, int>, vector<pair<int, int>>, greater<pair<int, int>>> pq;
+
+        key[0] = 0;
+        pq.push({0, 0});
+
+        while (!pq.empty()) {
+            int u = pq.top().second;
+            pq.pop();
+
+            if (inMST[u]) continue;
+            inMST[u] = true;
+
+            for (auto& edge : adj[u]) {
+                int v = edge.first;
+                int weight = edge.second;
+
+                if (!inMST[v] && weight < key[v]) {
+                    key[v] = weight;
+                    pq.push({key[v], v});
+                    parent[v] = u;
+                }
+            }
+        }
+
+        int totalCost = 0;
+        cout << "\n--- Minimum-Cost Transportation Network (MST) ---\n";
+        for (int i = 1; i < V; i++) {
+            if (parent[i] != -1) {
+                cout << locations[parent[i]] << " - " << locations[i] << " : " << key[i] << " km\n";
+                totalCost += key[i];
+            }
+        }
+        cout << "Total Network Cost: " << totalCost << " km\n";
+    }
+};
+
+int main() {
+    int V = 5;
+    CourierGraph network(V);
+
+    network.setLocationName(0, "Central_Warehouse");
+    network.setLocationName(1, "North_Hub");
+    network.setLocationName(2, "East_Center");
+    network.setLocationName(3, "South_Hub");
+    network.setLocationName(4, "West_Center");
+
+    network.addRoute(0, 1, 10);
+    network.addRoute(0, 2, 20);
+    network.addRoute(1, 2, 5);
+    network.addRoute(1, 3, 15);
+    network.addRoute(2, 4, 10);
+    network.addRoute(3, 4, 8);
+
+    int choice, src, dest;
+    do {
+        cout << "\n1. Display Network\n2. Find Reachable Locations (BFS)\n3. Shortest Delivery Route (Dijkstra)\n4. Minimum-Cost Network (Prim's MST)\n5. Exit\nEnter choice: ";
+        cin >> choice;
+
+        switch (choice) {
+            case 1:
+                network.displayGraph();
+                break;
+            case 2:
+                cout << "Enter starting location ID (0-" << V - 1 << "): ";
+                cin >> src;
+                network.findReachableLocations(src);
+                break;
+            case 3:
+                cout << "Enter source ID and destination ID (0-" << V - 1 << "): ";
+                cin >> src >> dest;
+                network.shortestDeliveryRoute(src, dest);
+                break;
+            case 4:
+                network.minimumCostNetwork();
+                break;
+            case 5:
+                break;
+            default:
+                cout << "Invalid choice.\n";
+        }
+    } while (choice != 5);
+
+    return 0;
+}
